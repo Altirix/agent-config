@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Improve a prompt: append static additions and optionally add an LLM rewrite.
+
+Input (first match wins):
+  --prompt TEXT   the prompt as an argument
+  --text          plain text on stdin
+  (default)       Claude Code UserPromptSubmit hook JSON on stdin; if stdin
+                  is not JSON with a "prompt" field, it is read as plain text
+Output:
+  --format text         the enhanced prompt (default)
+  --format claude-hook  hook JSON with additionalContext, or nothing
+"""
+
+import argparse
+import json
+import os
+import sys
+
+# Resolve symlinks so the script finds lib/ when linked into ~/.local/bin.
+_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+# Prefer AGENT_CONFIG_DIR/lib, else the lib/ next to this script.
+for _base in (os.environ.get("AGENT_CONFIG_DIR"), _ROOT):
+    if _base and os.path.isfile(os.path.join(_base, "lib", "enhance.py")):
+        sys.path.insert(0, os.path.join(_base, "lib"))
+        break
+
+try:
+    import enhance  # noqa: E402
+except ImportError as exc:
+    # A broken install must not block the user's prompt.
+    print(f"agent-config: cannot import enhance: {exc}", file=sys.stderr)
+    sys.exit(0)
+
+
+def read_prompt(args: argparse.Namespace) -> str:
+    if args.prompt is not None:
+        return args.prompt
+    raw = sys.stdin.read()
+    if args.text:
+        return raw
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return raw
+    if isinstance(data, dict) and isinstance(data.get("prompt"), str):
+        return data["prompt"]
+    return raw
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--prompt", help="prompt text")
+    ap.add_argument("--text", action="store_true", help="read plain text on stdin")
+    ap.add_argument("--format", choices=["text", "claude-hook"], default="text")
+    args = ap.parse_args()
+
+    try:
+        prompt = read_prompt(args)
+        if args.format == "claude-hook":
+            out = enhance.claude_hook_output(enhance.build_extra(prompt))
+        else:
+            out = enhance.enhance_text(prompt)
+    except Exception as exc:  # noqa: BLE001 - never block the user's prompt
+        enhance.log(f"error: {type(exc).__name__}: {exc}")
+        return 0
+    if out:
+        sys.stdout.write(out if out.endswith("\n") else out + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
