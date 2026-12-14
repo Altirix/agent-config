@@ -10,6 +10,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Optional
@@ -18,7 +21,16 @@ RAW_MARKER = "!raw"
 # Sent on the rewrite request so a LiteLLM hook can skip it. Without this,
 # the rewrite call would pass through the same gateway and loop.
 SKIP_HEADER = "X-Agent-Config-Skip"
-CLARIFIED_LABEL = "Clarified request:"
+# The rewrite comes from a small model and can be wrong. The label tells the
+# agent it may ignore it, so a bad rewrite cannot override the real prompt.
+CLARIFIED_LABEL = (
+    "Possible clarification of the user's request (generated, may be wrong):"
+)
+# Hard limits so one slow or huge reply cannot stall or flood a prompt.
+MAX_REPLY_BYTES = 64 * 1024
+MAX_REWRITE_REPLY_CHARS = 2000
+DEFAULT_TIMEOUT = 8.0
+DEFAULT_MAX_CHARS = 4000
 
 
 def log(msg: str) -> None:
@@ -33,7 +45,11 @@ def find_root(start: Optional[Path] = None) -> Path:
     """
     env = os.environ.get("AGENT_CONFIG_DIR")
     if env:
-        return Path(env)
+        if (Path(env) / "prompt").is_dir():
+            return Path(env)
+        # Same fallback as bin/enhance-prompt uses for lib/: a wrong env var
+        # must not silently turn off the additions.
+        log(f"AGENT_CONFIG_DIR={env} has no prompt/ directory, using the built-in root")
     here = (start or Path(__file__)).resolve()
     return here.parent.parent
 
@@ -92,19 +108,57 @@ def rewrite_configured() -> bool:
     )
 
 
+def rewrite_timeout() -> float:
+    value = _env_float("AGENT_CONFIG_REWRITE_TIMEOUT", DEFAULT_TIMEOUT)
+    # A zero or negative value would mean "no timeout" to some socket calls.
+    return value if value > 0 else DEFAULT_TIMEOUT
+
+
 def should_rewrite(prompt: str) -> bool:
     if not rewrite_configured():
         return False
     stripped = prompt.lstrip()
     if stripped.startswith(RAW_MARKER):
         return False
-    return len(stripped) >= _env_int("AGENT_CONFIG_REWRITE_MIN_CHARS", 40)
+    size = len(stripped)
+    if size < _env_int("AGENT_CONFIG_REWRITE_MIN_CHARS", 40):
+        return False
+    # Long prompts cost money and may hold pasted data. Skip them.
+    return size <= _env_int("AGENT_CONFIG_REWRITE_MAX_CHARS", DEFAULT_MAX_CHARS)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects so the Authorization header never leaves the host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # urllib then raises HTTPError, which means "no rewrite"
+
+
+def _fetch(req: urllib.request.Request, deadline: float, timeout: float) -> bytes:
+    """Read the reply in chunks, with a size cap and a total deadline."""
+    opener = urllib.request.build_opener(_NoRedirect)
+    chunks, size = [], 0
+    with opener.open(req, timeout=timeout) as resp:
+        while True:
+            if time.monotonic() > deadline:
+                raise TimeoutError("rewrite deadline passed")
+            # read1 returns after one socket read, so a server that drips
+            # one byte at a time cannot hold us inside a single read call.
+            chunk = resp.read1(8192)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > MAX_REPLY_BYTES:
+                raise ValueError("rewrite reply too large")
+            chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def rewrite(prompt: str, root: Optional[Path] = None) -> Optional[str]:
     """Ask an OpenAI-compatible endpoint to clarify the prompt.
 
     Returns None on any problem. It must never block or break the user.
+    The whole call is bounded by AGENT_CONFIG_REWRITE_TIMEOUT, not per socket op.
     """
     try:
         system = load_rewrite_prompt(root)
@@ -127,13 +181,30 @@ def rewrite(prompt: str, root: Optional[Path] = None) -> Optional[str]:
             headers=headers,
             method="POST",
         )
-        timeout = _env_float("AGENT_CONFIG_REWRITE_TIMEOUT", 8.0)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
+        timeout = rewrite_timeout()
+        deadline = time.monotonic() + timeout
+        result: dict = {}
+
+        def work() -> None:
+            try:
+                result["raw"] = _fetch(req, deadline, timeout)
+            except Exception as exc:  # noqa: BLE001
+                result["error"] = exc
+
+        # A worker thread gives a hard bound even when the server stalls in
+        # the connect or header phase, where chunked reads do not help.
+        worker = threading.Thread(target=work, daemon=True)
+        worker.start()
+        worker.join(timeout)
+        if worker.is_alive():
+            raise TimeoutError(f"no complete reply within {timeout:g}s")
+        if "error" in result:
+            raise result["error"]
+        payload = json.loads(result["raw"].decode("utf-8"))
         text = payload["choices"][0]["message"]["content"]
         if not isinstance(text, str) or not text.strip():
             return None
-        return text.strip()
+        return text.strip()[:MAX_REWRITE_REPLY_CHARS]
     except Exception as exc:  # noqa: BLE001 - any failure means "no rewrite"
         log(f"rewrite skipped: {type(exc).__name__}: {exc}")
         return None

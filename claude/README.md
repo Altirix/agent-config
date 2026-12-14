@@ -17,17 +17,17 @@ Expect a stderr line and normal output.
 
 ## Nix
 
-There is no flake.lock yet. Run `nix flake lock` where GitHub is reachable.
+`flake.lock` exists. Update it with `nix flake update` where GitHub is reachable.
 Flakes only see tracked files. Run `git add -A` (no commit) before `nix build .#enhance-prompt`.
 
 ## Verified
 
-- LiteLLM source checked: nixpkgs `python3Packages.litellm` 1.113.0.
+- LiteLLM source checked: nixpkgs `python3Packages.litellm` 1.108.0 (version in the locked nixpkgs).
   `CustomLogger.async_pre_call_hook(user_api_key_dict, cache, data, call_type)` exists.
   Call types `completion`, `acompletion`, `anthropic_messages`, `aanthropic_messages` exist.
   Callbacks in `litellm_settings.callbacks` are invoked via this hook.
 
-- Hook module imported with `python3.withPackages (p: [p.litellm])` (1.113.0).
+- Hook module imported with `python3.withPackages (p: [p.litellm])` (1.108.0).
   It subclasses `CustomLogger`. Offline calls of `async_pre_call_hook` appended text for
   string and block content. They skipped tool results, the metadata flag, the skip header,
   junk input, and the `responses` call type.
@@ -41,4 +41,6 @@ Flakes only see tracked files. Run `git add -A` (no commit) before `nix build .#
 - The `callbacks: file.instance` form in LiteLLM `config.yaml` was not run end to end.
 - OpenCode provider and MCP config keys: not checked against current docs.
 - Codex CLI prompt hook: unknown.
+- If one client uses both the Claude Code hook and the gateway hook, both add the additions.
+- The `responses` and `aresponses` call types are not handled. The hook returns them unchanged.
 - `!raw` skips the rewrite only. Additions still apply. This is a design choice.

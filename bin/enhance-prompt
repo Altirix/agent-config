@@ -47,24 +47,37 @@ def read_prompt(args: argparse.Namespace) -> str:
     return raw
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--prompt", help="prompt text")
-    ap.add_argument("--text", action="store_true", help="read plain text on stdin")
-    ap.add_argument("--format", choices=["text", "claude-hook"], default="text")
-    args = ap.parse_args()
+class _QuietParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse would exit 2, and Claude Code treats exit 2 as "block the prompt".
+        raise ValueError(message)
 
+
+def main() -> int:
     try:
+        ap = _QuietParser(description=__doc__.split("\n")[0])
+        ap.add_argument("--prompt", help="prompt text")
+        ap.add_argument("--text", action="store_true", help="read plain text on stdin")
+        ap.add_argument("--format", choices=["text", "claude-hook"], default="text")
+        # Unknown flags are ignored: a newer hook config must not break old installs.
+        args, _unknown = ap.parse_known_args()
         prompt = read_prompt(args)
         if args.format == "claude-hook":
             out = enhance.claude_hook_output(enhance.build_extra(prompt))
         else:
             out = enhance.enhance_text(prompt)
+        if out:
+            if not out.endswith("\n"):
+                out += "\n"
+            # errors="replace": a lone surrogate in the prompt must not crash the write.
+            sys.stdout.buffer.write(out.encode("utf-8", errors="replace"))
+            sys.stdout.buffer.flush()
+    except SystemExit:
+        # --help exits 0 by itself; anything else must still not block.
+        return 0
     except Exception as exc:  # noqa: BLE001 - never block the user's prompt
         enhance.log(f"error: {type(exc).__name__}: {exc}")
         return 0
-    if out:
-        sys.stdout.write(out if out.endswith("\n") else out + "\n")
     return 0
 
 

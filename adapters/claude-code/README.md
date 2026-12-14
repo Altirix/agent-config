@@ -1,7 +1,7 @@
 # Claude Code adapter
 
 Claude Code hooks cannot replace your prompt. They can only add context.
-So the rewrite appears as added context that starts with "Clarified request:".
+So the rewrite appears as added context that starts with "Possible clarification of the user's request (generated, may be wrong):".
 
 ## Files
 
@@ -28,9 +28,15 @@ So the rewrite appears as added context that starts with "Clarified request:".
 | `AGENT_CONFIG_REWRITE_MODEL` | Model name for the rewrite | Rewrite off |
 | `AGENT_CONFIG_REWRITE_KEY` | API key for the rewrite | None |
 | `AGENT_CONFIG_REWRITE_MIN_CHARS` | Shortest prompt that gets a rewrite | 40 |
-| `AGENT_CONFIG_REWRITE_TIMEOUT` | Seconds to wait for the rewrite | 8 |
+| `AGENT_CONFIG_REWRITE_MAX_CHARS` | Longest prompt that gets a rewrite | 4000 |
+| `AGENT_CONFIG_REWRITE_TIMEOUT` | Total seconds for the whole rewrite call, not per socket read | 8 |
 
 Start a prompt with `!raw` to skip the rewrite. Static additions still apply.
+
+If a client uses this hook and the LiteLLM gateway hook, both add the additions.
+The text then appears twice. Use one of them per client.
+
+The script always exits 0, also on a bad flag. Exit code 2 would block the prompt.
 
 ## Check it
 

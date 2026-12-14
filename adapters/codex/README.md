@@ -11,5 +11,5 @@ Until you confirm one, Codex gets no prompt improvement from this repo.
 
 | Case | Result |
 |---|---|
-| Codex uses the LiteLLM gateway with an API key | The LiteLLM adapter applies |
+| Codex uses the LiteLLM gateway with an API key | The LiteLLM adapter does not apply. Codex uses the Responses API (`responses`, `aresponses`), which the hook does not touch. Only `AGENTS.md` applies |
 | Codex uses a subscription login | No hook. Only `AGENTS.md` applies |

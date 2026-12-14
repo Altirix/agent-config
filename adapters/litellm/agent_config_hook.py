@@ -2,12 +2,18 @@
 
 API-key clients go through the gateway, so they never run an agent CLI hook.
 This hook gives them the same additions and optional rewrite.
+
+It acts on every request whose last message is a user turn, including
+background calls from a client (title or summary requests). The additions
+apply to all of them. The rewrite skips tiny prompts (MIN_CHARS), long
+prompts (MAX_CHARS) and text that the harness injected.
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -41,6 +47,16 @@ _MESSAGE_CALL_TYPES = {
 SKIP_META_KEY = "agent_config_skip"
 
 
+# Text blocks that a client harness injects, such as <system-reminder>...</system-reminder>.
+# A user did not type them, so they must not go to the rewrite model.
+_WRAPPED = re.compile(r"^<([A-Za-z][\w:.-]*)(\s[^>]*)?>.*</\1>$", re.DOTALL)
+
+
+def _is_injected(text: str) -> bool:
+    t = text.strip()
+    return t.startswith("<system-reminder>") or bool(_WRAPPED.match(t))
+
+
 def _truthy(value) -> bool:
     return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
@@ -61,10 +77,11 @@ def _should_skip(data: dict) -> bool:
 
 
 def _last_user_text(messages: list):
-    """Return (index, text) of the last message if it is a plain user turn.
+    """Return (index, typed_text) of the last message if it is a plain user turn.
 
     A final message with tool results is mid-loop, not a new user prompt, so
-    it returns None. Text from several text blocks is joined.
+    it returns None. typed_text joins only text the user typed. It can be
+    empty when every block is injected, so the additions still apply.
     """
     if not messages or not isinstance(messages[-1], dict):
         return None
@@ -72,10 +89,11 @@ def _last_user_text(messages: list):
     if msg.get("role") != "user":
         return None
     content = msg.get("content")
+    index = len(messages) - 1
     if isinstance(content, str):
-        return len(messages) - 1, content
+        return index, ("" if _is_injected(content) else content)
     if isinstance(content, list):
-        texts = []
+        texts, saw_text = [], False
         for block in content:
             if not isinstance(block, dict):
                 return None
@@ -83,9 +101,11 @@ def _last_user_text(messages: list):
             if kind in ("tool_result", "tool_use"):
                 return None
             if kind == "text" and isinstance(block.get("text"), str):
-                texts.append(block["text"])
-        if texts:
-            return len(messages) - 1, "\n".join(texts)
+                saw_text = True
+                if not _is_injected(block["text"]):
+                    texts.append(block["text"])
+        if saw_text:
+            return index, "\n".join(texts)
     return None
 
 
@@ -111,7 +131,16 @@ class AgentConfigHook(CustomLogger):
                 return data
             index, text = found
             # The rewrite does blocking network I/O, so keep it off the loop.
-            extra = await asyncio.to_thread(enhance.build_extra, text)
+            # wait_for is a second guard: rewrite() has its own total deadline,
+            # but the gateway must never wait on it past the timeout.
+            limit = enhance.rewrite_timeout() + 1.0
+            try:
+                extra = await asyncio.wait_for(
+                    asyncio.to_thread(enhance.build_extra, text), timeout=limit
+                )
+            except asyncio.TimeoutError:
+                print("agent-config: rewrite timed out, using additions only", file=sys.stderr)
+                extra = enhance.load_additions()
             if extra:
                 _append(messages[index], extra)
         except Exception as exc:  # noqa: BLE001 - never break the request

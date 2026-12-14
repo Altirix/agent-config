@@ -19,8 +19,10 @@ Coding agents are swappable. Your instructions, skills, and prompt rules stay he
 
 1. A caller sends the prompt. The caller is an agent hook or the LiteLLM gateway.
 2. The script appends `prompt/additions.md` if it has content.
-3. If rewrite is configured, the script asks a model for a clearer prompt and adds it as "Clarified request:".
-4. On any error, the script skips the rewrite. It never blocks your prompt.
+3. If rewrite is configured, the script asks a model for a clearer prompt and adds it as "Possible clarification of the user's request (generated, may be wrong):".
+   The rewrite is cut to 2000 characters. The agent may ignore it.
+4. On any error or timeout, the script skips the rewrite. It never blocks your prompt. It always exits 0.
+5. The rewrite is skipped for prompts shorter than MIN_CHARS or longer than MAX_CHARS.
 
 | Caller | Adapter |
 |---|---|
@@ -48,7 +50,17 @@ The package bundles `prompt/`, `lib/`, `skills/`, and `adapters/` under `share/a
 
 ## Configure the rewrite
 
-See the env var table in `adapters/claude-code/README.md`.
+| Variable | Meaning | Default |
+|---|---|---|
+| `AGENT_CONFIG_DIR` | Repo root (holds `prompt/` and `lib/`). Without a `prompt/` folder, the built-in root is used | Next to the script |
+| `AGENT_CONFIG_REWRITE_URL` | OpenAI-compatible base URL | Rewrite off |
+| `AGENT_CONFIG_REWRITE_MODEL` | Model name for the rewrite | Rewrite off |
+| `AGENT_CONFIG_REWRITE_KEY` | API key for the rewrite | None |
+| `AGENT_CONFIG_REWRITE_MIN_CHARS` | Shortest prompt that gets a rewrite | 40 |
+| `AGENT_CONFIG_REWRITE_MAX_CHARS` | Longest prompt that gets a rewrite | 4000 |
+| `AGENT_CONFIG_REWRITE_TIMEOUT` | Total seconds for the whole rewrite call | 8 |
+
+The rewrite never follows redirects, so the key stays on the URL you set.
 Start a prompt with `!raw` to skip the rewrite.
 
 ## Add a skill
