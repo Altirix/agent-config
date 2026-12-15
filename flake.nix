@@ -1,14 +1,47 @@
 {
   description = "Owned layer for coding agents: instructions, skills, prompt improvement";
 
-  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
+  inputs = {
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
+    # Upstream skills. upstream-skills.nix selects which ones are used.
+    # git+https, not github:, so a lock update works where only git reads reach GitHub.
+    agent-skills = {
+      url = "git+https://github.com/addyosmani/agent-skills?shallow=1";
+      flake = false;
+    };
+  };
 
-  outputs = { self, nixpkgs }:
+  outputs = inputs@{ self, nixpkgs, ... }:
     let
+      inherit (nixpkgs) lib;
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
-      forAll = f: nixpkgs.lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
+      forAll = f: lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
+
+      dirs = path: lib.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir path));
+
+      own = map (name: { inherit name; value = "${self}/skills/${name}"; }) (dirs ./skills);
+
+      upstream = lib.concatLists (lib.mapAttrsToList
+        (input: names: map
+          (name:
+            let path = "${inputs.${input}}/skills/${name}"; in
+            if builtins.pathExists "${path}/SKILL.md" then { inherit name; value = path; }
+            else throw "upstream-skills.nix: ${input} has no skills/${name}/SKILL.md")
+          names)
+        (import ./upstream-skills.nix));
+
+      entries = own ++ upstream;
+      duplicates = lib.unique (lib.filter
+        (name: lib.count (e: e.name == name) entries > 1)
+        (map (e: e.name) entries));
     in
     {
+      # Skill name to store path: this repo's skills/ and the upstream ones.
+      # Plain paths, so a consumer can read the list at evaluation without a build.
+      lib.skills =
+        if duplicates == [ ] then lib.listToAttrs entries
+        else throw "skills: name used more than once: ${lib.concatStringsSep ", " duplicates}";
+
       packages = forAll (pkgs: rec {
         # Installs the whole tree under share/agent-config so the script,
         # lib/, prompt/ and the LiteLLM hook keep their relative paths.
@@ -30,6 +63,18 @@
           meta.mainProgram = "enhance-prompt";
         };
         default = enhance-prompt;
+      });
+
+      # Each skill's front matter must name its own folder (Agent Skills rule).
+      checks = forAll (pkgs: {
+        skills = pkgs.runCommand "skills-check" { } (lib.concatStrings (lib.mapAttrsToList
+          (name: path: ''
+            grep -qx 'name: ${name}' ${path}/SKILL.md \
+              || { echo "${path}/SKILL.md: front matter does not say name: ${name}"; exit 1; }
+          '')
+          self.lib.skills) + ''
+          touch $out
+        '');
       });
 
       formatter = forAll (pkgs: pkgs.nixpkgs-fmt);

@@ -34,6 +34,12 @@ Flakes only see tracked files. Run `git add -A` (no commit) before `nix build .#
 - Nix build: `nix build .#enhance-prompt --override-input nixpkgs flake:nixpkgs --no-write-lock-file`
   (the sandbox could not reach the GitHub API for the unlocked input). `nix flake check` passed on x86_64-linux.
 
+- `lib.skills` and the skills check (2026-12-15): `nix eval .#lib.skills` lists `delegate` and the 8 upstream skills.
+  `nix flake check` passed on x86_64-linux. A duplicate name and a missing skill each stop evaluation with a clear error.
+- The `agent-skills` input is `git+https`, not `github:`. In a cloud session the GitHub API and tarball URLs
+  answer 403 for repositories not attached to the session. Git reads work. Lock with `nix flake lock`.
+- The 8 upstream skills chosen have no links to files outside their own folder (checked with grep).
+
 ## Unverified
 
 - Claude Code hook JSON shape was written from docs memory, not tested in a live Claude Code.

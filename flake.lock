@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "agent-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796276778,
+        "narHash": "sha256-AjTH0d/+BcRkmM1Ltzxl8XqJ98ZxBSl5RF6TbUrpgPA=",
+        "ref": "refs/heads/main",
+        "rev": "57d90c8b288b6d87787e6451f24af6e095ef4488",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/addyosmani/agent-skills"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/addyosmani/agent-skills"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796288735,
@@ -18,6 +35,7 @@
     },
     "root": {
       "inputs": {
+        "agent-skills": "agent-skills",
         "nixpkgs": "nixpkgs"
       }
     }
