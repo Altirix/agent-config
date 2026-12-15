@@ -44,7 +44,7 @@
 
       packages = forAll (pkgs: rec {
         # Installs the whole tree under share/agent-config so the script,
-        # lib/, prompt/ and the LiteLLM hook keep their relative paths.
+        # lib/ and prompt/ keep their relative paths.
         enhance-prompt = pkgs.stdenvNoCC.mkDerivation {
           pname = "enhance-prompt";
           version = "0.1.0";

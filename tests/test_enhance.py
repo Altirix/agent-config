@@ -1,5 +1,4 @@
 """Small stdlib checks for lib/enhance.py. Run: python3 tests/test_enhance.py"""
-import asyncio
 import http.server
 import os
 import subprocess
@@ -13,9 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "lib"))
 import enhance  # noqa: E402
-
-sys.path.insert(0, str(ROOT / "adapters" / "litellm"))
-import agent_config_hook as hook  # noqa: E402
 
 BIN = str(ROOT / "bin" / "enhance-prompt")
 LONG = "please fix the login bug in the auth module " * 2
@@ -125,33 +121,6 @@ class T(unittest.TestCase):
         self.assertLess(time.monotonic() - t, 3.5)
         self.assertEqual(r.stdout.strip(), LONG.strip())
 
-    def test_deadline_hook(self):
-        srv, url = serve(Drip)
-        self.addCleanup(srv.shutdown)
-        set_rewrite(url, REWRITE_TIMEOUT="1")
-        data = {"messages": [{"role": "user", "content": LONG}]}
-        t = time.monotonic()
-        out = asyncio.run(hook.proxy_handler_instance.async_pre_call_hook(None, None, data, "acompletion"))
-        self.assertLess(time.monotonic() - t, 3.0)
-        self.assertEqual(out["messages"][0]["content"], LONG)
-
-    def test_hook_wait_for_guard(self):
-        # Even if build_extra ignores its own deadline, the hook returns.
-        set_rewrite("http://127.0.0.1:1/v1", REWRITE_TIMEOUT="0.5")
-        orig = enhance.build_extra
-        enhance.build_extra = lambda text, root=None: time.sleep(3) or "LATE"
-        self.addCleanup(setattr, enhance, "build_extra", orig)
-        data = {"messages": [{"role": "user", "content": "hi"}]}
-
-        async def timed():
-            # Time inside the loop: asyncio.run() would also wait for the stuck worker thread on exit.
-            t = time.monotonic()
-            await hook.proxy_handler_instance.async_pre_call_hook(None, None, data, "acompletion")
-            return time.monotonic() - t
-
-        self.assertLess(asyncio.run(timed()), 2.5)
-        self.assertNotIn("LATE", str(data))
-
     def test_max_chars(self):
         set_rewrite("http://127.0.0.1:1/v1", REWRITE_MAX_CHARS="100")
         self.assertTrue(enhance.should_rewrite("x" * 100))
@@ -159,27 +128,6 @@ class T(unittest.TestCase):
         os.environ.pop("AGENT_CONFIG_REWRITE_MAX_CHARS")
         self.assertTrue(enhance.should_rewrite("x" * 4000))
         self.assertFalse(enhance.should_rewrite("x" * 4001))
-
-    def test_hook_skips_injected_blocks(self):
-        sent = []
-        orig = enhance.build_extra
-        enhance.build_extra = lambda text, root=None: sent.append(text) or "EXTRA"
-        self.addCleanup(setattr, enhance, "build_extra", orig)
-        content = [
-            {"type": "text", "text": "<system-reminder>\nstuff\n</system-reminder>"},
-            {"type": "text", "text": "<ide_opened_file>a.py</ide_opened_file>"},
-            {"type": "text", "text": "fix the bug"},
-        ]
-        data = {"messages": [{"role": "user", "content": content}]}
-        asyncio.run(hook.proxy_handler_instance.async_pre_call_hook(None, None, data, "anthropic_messages"))
-        self.assertEqual(sent, ["fix the bug"])
-        self.assertEqual(content[-1], {"type": "text", "text": "EXTRA"})
-        # Only injected blocks: additions still append, rewrite input is empty.
-        sent.clear()
-        data = {"messages": [{"role": "user", "content": [content[0]]}]}
-        asyncio.run(hook.proxy_handler_instance.async_pre_call_hook(None, None, data, "anthropic_messages"))
-        self.assertEqual(sent, [""])
-        self.assertEqual(data["messages"][0]["content"][-1]["text"], "EXTRA")
 
     def test_reply_cap_and_label(self):
         srv, url = serve(reply_handler("y" * 5000))

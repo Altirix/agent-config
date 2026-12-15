@@ -18,7 +18,7 @@ Coding agents are swappable. Your instructions, skills, and prompt rules stay he
 
 ## How prompt improvement works
 
-1. A caller sends the prompt. The caller is an agent hook or the LiteLLM gateway.
+1. An agent hook sends the prompt.
 2. The script appends `prompt/additions.md` if it has content.
 3. If rewrite is configured, the script asks a model for a clearer prompt and adds it as "Possible clarification of the user's request (generated, may be wrong):".
    The rewrite is cut to 2000 characters. The agent may ignore it.
@@ -28,9 +28,21 @@ Coding agents are swappable. Your instructions, skills, and prompt rules stay he
 | Caller | Adapter |
 |---|---|
 | Claude Code hook | `adapters/claude-code/` |
-| LiteLLM gateway | `adapters/litellm/` |
 | OpenCode | `adapters/opencode/` (no hook yet) |
 | Codex CLI | `adapters/codex/` (hook unknown) |
+
+## Gateway
+
+The agents reach models through a [Bifrost](https://github.com/maximhq/bifrost) gateway.
+The gateway does not change prompts. Only an agent hook adds the prompt improvement.
+
+| API of the gateway | Path | Used by |
+|---|---|---|
+| OpenAI | `/v1` | OpenCode, Codex CLI, the rewrite, delegate-mcp |
+| Anthropic | `/anthropic` | Claude Code |
+
+Each client sends its own virtual key (`sk-bf-...`) in `Authorization: Bearer` or `x-api-key`.
+Models are named `<provider>/<model>`, for example `openrouter/qwen/qwen3-coder`.
 
 ## Use the script
 
@@ -54,9 +66,9 @@ The package bundles `prompt/`, `lib/`, `skills/`, and `adapters/` under `share/a
 | Variable | Meaning | Default |
 |---|---|---|
 | `AGENT_CONFIG_DIR` | Repo root (holds `prompt/` and `lib/`). Without a `prompt/` folder, the built-in root is used | Next to the script |
-| `AGENT_CONFIG_REWRITE_URL` | OpenAI-compatible base URL | Rewrite off |
+| `AGENT_CONFIG_REWRITE_URL` | OpenAI-compatible base URL, for example the gateway's `/v1` | Rewrite off |
 | `AGENT_CONFIG_REWRITE_MODEL` | Model name for the rewrite | Rewrite off |
-| `AGENT_CONFIG_REWRITE_KEY` | API key for the rewrite | None |
+| `AGENT_CONFIG_REWRITE_KEY` | API key for the rewrite, for example a virtual key of the gateway | None |
 | `AGENT_CONFIG_REWRITE_MIN_CHARS` | Shortest prompt that gets a rewrite | 40 |
 | `AGENT_CONFIG_REWRITE_MAX_CHARS` | Longest prompt that gets a rewrite | 4000 |
 | `AGENT_CONFIG_REWRITE_TIMEOUT` | Total seconds for the whole rewrite call | 8 |
