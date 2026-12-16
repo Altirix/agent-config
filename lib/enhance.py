@@ -1,7 +1,6 @@
 """Shared prompt-enhancement logic.
 
-Two callers use this module: bin/enhance-prompt (agent CLI hooks) and
-adapters/litellm/agent_config_hook.py (LiteLLM gateway). Keep it stdlib-only
+bin/enhance-prompt (agent CLI hooks) uses this module. Keep it stdlib-only
 so it runs anywhere without a build step.
 """
 
@@ -18,9 +17,6 @@ from pathlib import Path
 from typing import Optional
 
 RAW_MARKER = "!raw"
-# Sent on the rewrite request so a LiteLLM hook can skip it. Without this,
-# the rewrite call would pass through the same gateway and loop.
-SKIP_HEADER = "X-Agent-Config-Skip"
 # The rewrite comes from a small model and can be wrong. The label tells the
 # agent it may ignore it, so a bad rewrite cannot override the real prompt.
 CLARIFIED_LABEL = (
@@ -171,7 +167,7 @@ def rewrite(prompt: str, root: Optional[Path] = None) -> Optional[str]:
             ],
             "temperature": 0.2,
         }
-        headers = {"Content-Type": "application/json", SKIP_HEADER: "1"}
+        headers = {"Content-Type": "application/json"}
         key = os.environ.get("AGENT_CONFIG_REWRITE_KEY")
         if key:
             headers["Authorization"] = f"Bearer {key}"
