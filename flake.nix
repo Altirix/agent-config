@@ -65,8 +65,21 @@
         default = enhance-prompt;
       });
 
-      # Each skill's front matter must name its own folder (Agent Skills rule).
+      # `nix flake check` runs all of these, locally and in CI (.github/workflows/checks.yml).
       checks = forAll (pkgs: {
+        # Builds the package. Without this, flake check only evaluates it.
+        enhance-prompt = self.packages.${pkgs.stdenv.hostPlatform.system}.enhance-prompt;
+
+        # The stdlib tests. They start servers on 127.0.0.1 and run bin/enhance-prompt, both work in the sandbox.
+        tests = pkgs.runCommand "enhance-prompt-tests" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+          cp -r ${self} src
+          chmod -R u+w src
+          patchShebangs src/bin
+          python3 -I src/tests/test_enhance.py
+          touch $out
+        '';
+
+        # Each skill's front matter must name its own folder (Agent Skills rule).
         skills = pkgs.runCommand "skills-check" { } (lib.concatStrings (lib.mapAttrsToList
           (name: path: ''
             grep -qx 'name: ${name}' ${path}/SKILL.md \

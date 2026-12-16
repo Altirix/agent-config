@@ -34,6 +34,9 @@ Flakes only see tracked files. Run `git add -A` (no commit) before `nix build .#
 - LiteLLM removed (2026-12-15): the gateway is Bifrost. Its plugins are Go, so the Python gateway hook
   and the `X-Agent-Config-Skip` header went too. `python3 tests/test_enhance.py`: 14 tests pass.
 
+- CI (2026-12-16): `checks.tests` runs `tests/test_enhance.py` in the Nix sandbox (patched shebangs). Its local
+  servers on 127.0.0.1 work there. `nix flake check -L` passed on x86_64-linux with all three checks.
+
 ## Unverified
 
 - Claude Code hook JSON shape was written from docs memory, not tested in a live Claude Code.
