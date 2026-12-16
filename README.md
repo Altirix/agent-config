@@ -85,8 +85,8 @@ Start a prompt with `!raw` to skip the rewrite.
 
 ## Use a skill from another repository
 
-1. Add the repository as a flake input with `flake = false`. It must have `skills/<name>/SKILL.md`.
-2. Add the input and the skill names to `upstream-skills.nix`.
+1. Add the repository as a flake input with `flake = false`.
+2. Add the input and the skill names to `upstream-skills.nix`. Give `dir` if its skills are not in `skills/`.
 3. Run `nix flake lock`, then `nix flake check`.
 
 Evaluation fails if a name is used twice or a skill is missing.
@@ -95,6 +95,10 @@ The check fails if a skill's front matter `name` is not its folder name.
 | Source | Licence | Skills taken |
 |---|---|---|
 | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | MIT | See `upstream-skills.nix` |
+| [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) | MIT | `ui-ux-pro-max`. Needs `python3` on `PATH` |
+
+"How to write code" in `AGENTS.md` takes its rules from [ponytail](https://github.com/DietrichGebert/ponytail) (MIT).
+The plugin itself is not used.
 
 ## Checks
 

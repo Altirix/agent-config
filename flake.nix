@@ -9,6 +9,10 @@
       url = "git+https://github.com/addyosmani/agent-skills?shallow=1";
       flake = false;
     };
+    ui-ux-pro-max = {
+      url = "git+https://github.com/nextlevelbuilder/ui-ux-pro-max-skill?shallow=1";
+      flake = false;
+    };
   };
 
   outputs = inputs@{ self, nixpkgs, ... }:
@@ -21,13 +25,19 @@
 
       own = map (name: { inherit name; value = "${self}/skills/${name}"; }) (dirs ./skills);
 
+      # A source is a list of names (in skills/) or { dir; names; } for another folder.
       upstream = lib.concatLists (lib.mapAttrsToList
-        (input: names: map
-          (name:
-            let path = "${inputs.${input}}/skills/${name}"; in
-            if builtins.pathExists "${path}/SKILL.md" then { inherit name; value = path; }
-            else throw "upstream-skills.nix: ${input} has no skills/${name}/SKILL.md")
-          names)
+        (input: source:
+          let
+            dir = source.dir or "skills";
+            names = if lib.isList source then source else source.names;
+          in
+          map
+            (name:
+              let path = "${inputs.${input}}/${dir}/${name}"; in
+              if builtins.pathExists "${path}/SKILL.md" then { inherit name; value = path; }
+              else throw "upstream-skills.nix: ${input} has no ${dir}/${name}/SKILL.md")
+            names)
         (import ./upstream-skills.nix));
 
       entries = own ++ upstream;

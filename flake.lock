@@ -36,7 +36,25 @@
     "root": {
       "inputs": {
         "agent-skills": "agent-skills",
-        "nixpkgs": "nixpkgs"
+        "nixpkgs": "nixpkgs",
+        "ui-ux-pro-max": "ui-ux-pro-max"
+      }
+    },
+    "ui-ux-pro-max": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797394156,
+        "narHash": "sha256-8DHAWE4teVyeRZHtZ4qMpaF2Gl+TuxcNvDDhsz64XPE=",
+        "ref": "refs/heads/main",
+        "rev": "220148514edcea428b28176f25f9b5e47c702db2",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill"
       }
     }
   },

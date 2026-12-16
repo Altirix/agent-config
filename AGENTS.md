@@ -15,6 +15,17 @@ A repository's own AGENTS.md adds to them and wins on conflict.
 8. Keep config in its own files. Do not inline it in code or scripts.
 9. Write docs in simplified English: short, active sentences.
 
+## How to write code
+
+1. Do not build what nobody asked for. Name what you skipped in one line.
+2. Reuse first: this codebase, then the standard library, then a dependency it already has. Write new code last.
+3. Add no abstraction, wrapper or option for later use. Keep config in its own files.
+4. To fix a bug, find every caller first. Fix the root cause once, in the shared code.
+5. Code that you move keeps its error handling and validation.
+6. New logic with a branch, loop, parser or security effect gets one small test.
+7. Mark a known limit in a comment: `shortcut: <limit>, <when to upgrade>`.
+8. Never cut validation at trust boundaries, data-loss handling, security or accessibility.
+
 ## Owner preferences
 
 <!-- The owner fills this section. Leave it empty until then. -->
