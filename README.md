@@ -96,6 +96,11 @@ The check fails if a skill's front matter `name` is not its folder name.
 |---|---|---|
 | [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) | MIT | See `upstream-skills.nix` |
 
+## Checks
+
+`nix flake check` runs the Python tests, builds `enhance-prompt` and checks the skills.
+CI runs the same command on each pull request and on `main`.
+
 ## Skill list for Nix
 
 `lib.skills` maps each skill name to its folder in the Nix store.
