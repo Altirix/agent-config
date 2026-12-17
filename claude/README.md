@@ -37,6 +37,9 @@ Flakes only see tracked files. Run `git add -A` (no commit) before `nix build .#
 - CI (2026-12-16): `checks.tests` runs `tests/test_enhance.py` in the Nix sandbox (patched shebangs). Its local
   servers on 127.0.0.1 work there. `nix flake check -L` passed on x86_64-linux with all three checks.
 
+- ui-ux-pro-max (2026-12-16): `scripts/search.py` ran from its store path (read only) and found results.
+  It reads `data/` next to the script and writes only to a folder given with `--output-dir`.
+
 ## Unverified
 
 - Claude Code hook JSON shape was written from docs memory, not tested in a live Claude Code.
